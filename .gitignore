@@ -1,0 +1,6 @@
+# Python Cache (matches all instances in subdirectories)
+__pycache__/
+*.pyc
+
+# Data folder (anchored to the root)
+/ADL-Rundle-6/
