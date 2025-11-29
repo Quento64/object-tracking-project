@@ -8,12 +8,16 @@ from utils.kalman_filter import KalmanFilter
 from utils.reid_extractor import ReIDExtactor, cosine_distance, get_crop_from_bbox
 
 # Hyperparameters
+detection_file = "ADL-Rundle-6/det/Yolov5l/det.txt"
+video_output = "videos/tp4.avi"
+tracking_output = "tracking/tp4.txt"
 max_missed_frame = 30
 sim_threshold = 0.8
 kf_dt = 0.1
 kf_std_acc = 1.0
-kf_x_std_meas = 0.1
-kf_y_std_meas = 0.1
+kf_x_std_meas = 1.0
+kf_y_std_meas = 1.0
+alpha, beta = 0.7, 0.3
 
 class KalmanReidTrack:
   def __init__(self, track_id, bbox, im_crop):
@@ -26,8 +30,11 @@ class KalmanReidTrack:
     cy = bbox[1] + bbox[3] / 2
 
     self.kf = KalmanFilter(kf_dt, 0, 0, kf_std_acc, kf_x_std_meas, kf_y_std_meas)
+
+    # Update Kalman filter internal state for a better plot
     self.kf.xk[0][0] = cx
     self.kf.xk[1][0] = cy
+    self.kf.xk_pred = self.kf.xk.copy()
 
     # Store previous ReID features
     self.reid_feat = reid_extractor.extract_reid_vector(im_crop)
@@ -83,7 +90,7 @@ def draw_tracks(frame, tracks):
   return frame
 
 # Get dataframe with all needed data
-df = pd.read_csv("ADL-Rundle-6/det/Yolov5l/det.txt", header=None, sep=' ')
+df = pd.read_csv(detection_file, header=None, sep=' ')
 df.columns = ["frame", "id", "bb_left", "bb_top", "bb_width", "bb_height", "conf", "x", "y", "z"]
 nb_frame = len(df["frame"].unique()) + 1
 
@@ -92,14 +99,13 @@ next_track_id = 1
 
 # Instantiate ReID extractor
 reid_extractor = ReIDExtactor()
-alpha, beta = 0.7, 0.3
 
 # Initialize video recording
 video_path = "ADL-Rundle-6/img1/%06d.jpg"
 frame1 = cv2.imread(video_path % 1)
 height, width = frame1.shape[:2]
 out = cv2.VideoWriter(
-  'videos/tp4.avi', 
+  video_output, 
   cv2.VideoWriter_fourcc(*'XVID'), 
   30,
   (width, height)
@@ -117,7 +123,7 @@ frame1 = draw_tracks(frame1, tracks)
 out.write(frame1)
 
 # Initialize output txt file
-f = open("gt/tp4.txt", "w")
+f = open(tracking_output, "w")
 for t in tracks:
     f.write(f"1,{t.id},{t.bbox[0]},{t.bbox[1]},{t.bbox[2]},{t.bbox[3]},1,-1,-1,-1\n")
 
@@ -144,9 +150,10 @@ for frame_idx in range(2, nb_frame):
     for j in range(M):
       jacquard_sim = jacquard_index(current_tracks[i], new_detections[j])
 
-      # Ensure that object really are near each other
-      if jacquard_sim > 0.8:
-         sim_matrix[i][j] = 100.0
+      # To avoid having similarity between two people that look alike but are far apart
+      # We force jacquard_sim to be high
+      if jacquard_sim > 0.8: 
+         sim_matrix[i][j] = 100
          continue
       
       feature_sim = cosine_distance(tracks[i].reid_feat, det_features[j])
@@ -172,7 +179,7 @@ for frame_idx in range(2, nb_frame):
     if i not in matched_tracks:
       t.missed += 1
       
-      # We still need to manually update the Kalman filter, without calling update
+      # We still need to manually update the Kalman filter internal state, but not calling update
       t.kf.xk = t.kf.xk_pred
       t.kf.P = t.kf.P_pred
 

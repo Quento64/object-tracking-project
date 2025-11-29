@@ -6,6 +6,9 @@ from scipy.optimize import linear_sum_assignment
 from utils.iou_similarity import jacquard_index
 
 # Hyperparameters
+detection_file = "ADL-Rundle-6/det/Yolov5l/det.txt"
+video_output = "videos/tp2.avi"
+tracking_output = "tracking/tp2.txt"
 max_missed_frame = 30
 sim_threshold = 0.8
 
@@ -45,7 +48,7 @@ def draw_tracks(frame, tracks):
   return frame
 
 # Get dataframe with all needed data
-df = pd.read_csv("ADL-Rundle-6/det/Yolov5l/det.txt", header=None, sep=' ')
+df = pd.read_csv(detection_file, header=None, sep=' ')
 df.columns = ["frame", "id", "bb_left", "bb_top", "bb_width", "bb_height", "conf", "x", "y", "z"]
 nb_frame = len(df["frame"].unique()) + 1
 
@@ -57,7 +60,7 @@ video_path = "ADL-Rundle-6/img1/%06d.jpg"
 frame1 = cv2.imread(video_path % 1)
 height, width = frame1.shape[:2]
 out = cv2.VideoWriter(
-  'videos/tp2.avi', 
+  video_output, 
   cv2.VideoWriter_fourcc(*'XVID'), 
   30,
   (width, height)
@@ -74,7 +77,7 @@ frame1 = draw_tracks(frame1, tracks)
 out.write(frame1)
 
 # Initialize output txt file
-f = open("gt/tp2.txt", "w")
+f = open(tracking_output, "w")
 for t in tracks:
     f.write(f"1,{t.id},{t.bbox[0]},{t.bbox[1]},{t.bbox[2]},{t.bbox[3]},1,-1,-1,-1\n")
 

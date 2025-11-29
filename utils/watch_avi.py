@@ -1,7 +1,7 @@
 import cv2
 
-# Can replace tp1 with tp2...
-avi_path = "videos/tp3.avi"
+# Choose the video you want to watch
+avi_path = "videos/tp4.avi"
 cap = cv2.VideoCapture(avi_path)
 
 while cap.isOpened():

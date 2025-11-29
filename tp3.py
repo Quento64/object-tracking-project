@@ -7,12 +7,15 @@ from utils.iou_similarity import jacquard_index
 from utils.kalman_filter import KalmanFilter
 
 # Hyperparameters
+detection_file = "ADL-Rundle-6/det/Yolov5l/det.txt"
+video_output = "videos/tp3.avi"
+tracking_output = "tracking/tp3.txt"
 max_missed_frame = 30
 sim_threshold = 0.8
 kf_dt = 0.1
 kf_std_acc = 1.0
-kf_x_std_meas = 0.1
-kf_y_std_meas = 0.1
+kf_x_std_meas = 1.0
+kf_y_std_meas = 1.0
 
 class KalmanTrack:
   def __init__(self, track_id, bbox):
@@ -25,8 +28,11 @@ class KalmanTrack:
     cy = bbox[1] + bbox[3] / 2
 
     self.kf = KalmanFilter(kf_dt, 0, 0, kf_std_acc, kf_x_std_meas, kf_y_std_meas)
+
+    # Update Kalman filter internal state for a better plot
     self.kf.xk[0][0] = cx
     self.kf.xk[1][0] = cy
+    self.kf.xk_pred = self.kf.xk.copy()
 
   def predict_bbox(self, only_get=False):
     # Predict the next bounding box of the current tracked object
@@ -85,7 +91,7 @@ def draw_tracks(frame, tracks):
   return frame
 
 # Get dataframe with all needed data
-df = pd.read_csv("ADL-Rundle-6/det/Yolov5l/det.txt", header=None, sep=' ')
+df = pd.read_csv(detection_file, header=None, sep=' ')
 df.columns = ["frame", "id", "bb_left", "bb_top", "bb_width", "bb_height", "conf", "x", "y", "z"]
 nb_frame = len(df["frame"].unique()) + 1
 
@@ -97,7 +103,7 @@ video_path = "ADL-Rundle-6/img1/%06d.jpg"
 frame1 = cv2.imread(video_path % 1)
 height, width = frame1.shape[:2]
 out = cv2.VideoWriter(
-  'videos/tp3.avi', 
+  video_output, 
   cv2.VideoWriter_fourcc(*'XVID'), 
   30,
   (width, height)
@@ -114,7 +120,7 @@ frame1 = draw_tracks(frame1, tracks)
 out.write(frame1)
 
 # Initialize output txt file
-f = open("gt/tp3.txt", "w")
+f = open(tracking_output, "w")
 for t in tracks:
     f.write(f"1,{t.id},{t.bbox[0]},{t.bbox[1]},{t.bbox[2]},{t.bbox[3]},1,-1,-1,-1\n")
 
@@ -142,20 +148,12 @@ for frame_idx in range(2, nb_frame):
       # It will internaly update the Kalman filter
       tracks[r].update_bbox(new_detections[c])
 
-  tracks_ids = []
-  for t in tracks:
-    tracks_ids.append(str(t.id))
-
-  #print(" ".join(tracks_ids))
-
   # Handle unmatched tracks
   for i, t in enumerate(tracks):
-    if t.id == 6:
-      print(t.bbox)
     if i not in matched_tracks:
       t.missed += 1
 
-      # We still need to manually update the Kalman filter, without calling update
+      # We still need to manually update the Kalman filter internal state, but not calling update
       t.kf.xk = t.kf.xk_pred
       t.kf.P = t.kf.P_pred
 
